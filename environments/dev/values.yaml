@@ -1,0 +1,23 @@
+# Dev: small, auto-synced by Argo CD on every merge to main.
+replicaCount: 1
+
+image:
+  tag: "6.7.1"
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 48Mi
+  limits:
+    memory: 96Mi
+
+podDisruptionBudget:
+  enabled: false
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: webapp.dev.example.com
+      path: /
+      pathType: Prefix

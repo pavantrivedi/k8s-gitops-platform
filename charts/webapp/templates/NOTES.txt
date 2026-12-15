@@ -1,0 +1,6 @@
+{{ include "webapp.fullname" . }} is deployed.
+
+Try it without an ingress:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "webapp.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s localhost:8080/healthz

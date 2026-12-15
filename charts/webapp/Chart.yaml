@@ -1,0 +1,8 @@
+apiVersion: v2
+name: webapp
+description: Hardened Helm chart for a stateless HTTP service (restricted Pod Security, PDB, HPA, NetworkPolicy)
+type: application
+version: 0.1.0
+# Default demo workload: https://github.com/stefanprodan/podinfo
+appVersion: "6.7.1"
+kubeVersion: ">=1.27.0-0"

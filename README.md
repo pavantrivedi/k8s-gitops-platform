@@ -1,0 +1,88 @@
+# k8s-gitops-platform
+
+[![ci](https://github.com/pavantrivedi/k8s-gitops-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/pavantrivedi/k8s-gitops-platform/actions/workflows/ci.yml)
+![license](https://img.shields.io/badge/license-MIT-blue)
+
+A small, opinionated **GitOps reference platform** for Kubernetes: a hardened Helm chart, per-environment
+values, a namespace baseline (quota, limits, default-deny networking, Pod Security), and Argo CD
+app-of-apps manifests that wire it together. Git is the only way anything reaches the cluster.
+
+Every pull request is rendered, schema-checked, and **deployed to a throwaway kind cluster** with the
+`restricted` Pod Security Standard enforced, so a change that would be rejected in a real cluster fails CI first.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    dev([Engineer]) -->|pull request| gh[GitHub]
+    gh --> ci{{CI: lint, helm template,<br/>kubeconform, kind deploy}}
+    ci -->|merge to main| repo[(main branch)]
+    repo -->|watches| argo[Argo CD]
+    argo -->|auto-sync| devns[webapp-dev]
+    argo -->|manual sync after review| prodns[webapp-prod]
+    subgraph cluster[Kubernetes cluster]
+        devns
+        prodns
+    end
+```
+
+| Path | What it holds |
+| --- | --- |
+| `charts/webapp` | Helm chart for a stateless HTTP service. Defaults are the secure choice. |
+| `environments/{dev,prod}` | The only per-environment differences: replicas, resources, autoscaling, ingress. |
+| `platform/` | Kustomize baseline applied to every app namespace, with `dev` and `prod` overlays. |
+| `argocd/` | `AppProject`, the `root` app-of-apps, and one `Application` per component and environment. |
+
+## Design decisions
+
+- **Secure by default.** The chart runs as a non-root user with a read-only root filesystem, no privilege
+  escalation, all capabilities dropped, a `RuntimeDefault` seccomp profile and no service account token.
+  That is the `restricted` Pod Security Standard, and the namespaces enforce it.
+- **Zero-trust networking.** Each namespace starts with a default-deny policy plus a DNS exception. The chart
+  adds a single ingress rule for its own port, from its own namespace and a short allow-list.
+- **Availability.** Rolling updates with `maxUnavailable: 0`, a PodDisruptionBudget, topology spread across
+  nodes and zones, and an HPA in prod.
+- **Controlled promotion.** `dev` auto-syncs from `main`. `prod` has no automated sync: a change reaches it
+  through a reviewed pull request that bumps the image tag, then a person syncs it in Argo CD.
+- **Blast-radius limits.** The `AppProject` allows one repo, `webapp-*` namespaces, and `Namespace` as the only
+  cluster-scoped kind. Quotas and a limit range stop a runaway workload from starving the cluster.
+
+## Try it locally
+
+Needs Docker, `kind`, `kubectl` and `helm`.
+
+```bash
+make kind-up      # local cluster
+make deploy       # platform baseline + chart with the dev values
+kubectl -n webapp-dev port-forward svc/webapp 8080:80
+curl localhost:8080/healthz
+make kind-down
+```
+
+`make validate` renders both environments and checks them against the Kubernetes schemas
+(needs `kubeconform` and `yamllint` too).
+
+To use it with Argo CD, install Argo CD, then `kubectl apply -f argocd/appproject.yaml -f argocd/root.yaml`.
+Change `repoURL` in `argocd/` if you fork this.
+
+## What is and is not verified
+
+- **Verified in CI on every push:** yamllint, `helm lint --strict`, schema validation of the rendered chart,
+  the Kustomize overlays and the Argo CD resources, and a real install on a kind cluster with Pod Security
+  enforced.
+- **Not exercised here:** a live Argo CD instance, a cloud cluster, or real ingress and TLS. The `cert-manager`
+  annotation and hostnames in `environments/prod` are placeholders. kind's default CNI does not enforce
+  NetworkPolicy, so those policies are schema-checked but not traffic-tested.
+- **Image tags** are pinned by tag, not digest. In a real setup I would pin a digest and let Renovate open the
+  bump pull requests.
+
+## Roadmap
+
+- Pin image digests and add Renovate
+- Sign images with cosign and verify them with an admission policy
+- Add a Kyverno or Gatekeeper policy set
+- Add Argo Rollouts for canary releases
+
+## License
+
+MIT

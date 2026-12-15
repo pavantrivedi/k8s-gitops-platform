@@ -1,0 +1,87 @@
+# Default values for the webapp chart. Environment overrides live in
+# ../../environments/<env>/values.yaml.
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/stefanprodan/podinfo
+  # Empty means "use .Chart.AppVersion". Pin a tag or digest per environment.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+containerPort: 9898
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Extra environment variables, passed through as-is.
+env: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+probes:
+  startup:
+    path: /healthz
+  liveness:
+    path: /healthz
+  readiness:
+    path: /readyz
+
+# Satisfies the "restricted" Pod Security Standard.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: webapp.example.com
+      path: /
+      pathType: Prefix
+  tls: []
+
+# Ingress-only policy: traffic is allowed from the same namespace and from the
+# namespaces listed here (matched on the kubernetes.io/metadata.name label).
+networkPolicy:
+  enabled: true
+  allowedNamespaces:
+    - ingress-nginx
+    - monitoring
+
+# Spread replicas across nodes (and zones where the cluster has them).
+topologySpread:
+  enabled: true
+
+nodeSelector: {}
+tolerations: []

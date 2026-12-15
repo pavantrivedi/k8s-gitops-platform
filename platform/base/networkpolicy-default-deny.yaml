@@ -1,0 +1,11 @@
+# Zero-trust starting point: nothing in or out until a policy says so.
+# Applications add their own ingress/egress rules (the webapp chart ships one).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

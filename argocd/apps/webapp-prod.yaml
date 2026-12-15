@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: webapp-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/pavantrivedi/k8s-gitops-platform.git
+    targetRevision: main
+    path: charts/webapp
+    helm:
+      valueFiles:
+        - ../../environments/prod/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: webapp-prod
+  # Prod has no automated sync: a human reviews the diff in Argo CD and syncs.
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

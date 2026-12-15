@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KUBERNETES_VERSION: "1.30.0"
+  KUBECONFORM_VERSION: v0.8.0
+  HELM_VERSION: v3.16.2
+
+jobs:
+  validate:
+    name: Lint and schema-validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Install kubeconform and yamllint
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin kubeconform
+          pip install --user yamllint
+
+      - name: yamllint
+        run: yamllint -c .yamllint.yml .
+
+      - name: helm lint
+        run: |
+          for env in dev prod; do
+            helm lint charts/webapp --strict -f "environments/${env}/values.yaml"
+          done
+
+      - name: Rendered chart matches the Kubernetes schemas
+        run: |
+          for env in dev prod; do
+            echo "::group::webapp (${env})"
+            helm template webapp charts/webapp -n "webapp-${env}" -f "environments/${env}/values.yaml" \
+              | kubeconform -strict -summary -kubernetes-version "${KUBERNETES_VERSION}"
+            echo "::endgroup::"
+          done
+
+      - name: Platform overlays match the Kubernetes schemas
+        run: |
+          for env in dev prod; do
+            echo "::group::platform (${env})"
+            kubectl kustomize "platform/overlays/${env}" \
+              | kubeconform -strict -summary -kubernetes-version "${KUBERNETES_VERSION}"
+            echo "::endgroup::"
+          done
+
+      - name: Argo CD manifests match the CRD schemas
+        run: |
+          kubeconform -strict -summary -kubernetes-version "${KUBERNETES_VERSION}" \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            argocd/
+
+  smoke-test:
+    name: Deploy to an ephemeral kind cluster
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+
+      # The overlay creates webapp-dev with the "restricted" Pod Security Standard
+      # enforced, plus the quota, limit range and default-deny policies. If the chart
+      # were not compliant, the pods would be rejected and --wait would fail.
+      - name: Apply the platform baseline
+        run: kubectl apply -k platform/overlays/dev
+
+      - name: Install the chart with the dev values
+        run: |
+          helm upgrade --install webapp charts/webapp \
+            --namespace webapp-dev \
+            --values environments/dev/values.yaml \
+            --wait --timeout 4m
+
+      - name: Service answers
+        run: |
+          kubectl -n webapp-dev port-forward svc/webapp 8080:80 &
+          for _ in $(seq 1 20); do
+            curl -fsS http://127.0.0.1:8080/healthz && exit 0
+            sleep 2
+          done
+          echo "service did not become healthy" >&2
+          exit 1
+
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n webapp-dev get all,events
+          kubectl -n webapp-dev describe pods
