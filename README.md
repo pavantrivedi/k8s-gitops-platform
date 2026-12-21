@@ -1,6 +1,7 @@
 <img src="docs/assets/header.svg" alt="k8s-gitops-platform" width="100%">
 
 [![ci](https://github.com/pavantrivedi/k8s-gitops-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/pavantrivedi/k8s-gitops-platform/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/pavantrivedi/k8s-gitops-platform)](https://github.com/pavantrivedi/k8s-gitops-platform/releases)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 A small, opinionated **GitOps reference platform** for Kubernetes: a hardened Helm chart, per-environment
@@ -82,6 +83,12 @@ Change `repoURL` in `argocd/` if you fork this.
 - Sign images with cosign and verify them with an admission policy
 - Add a Kyverno or Gatekeeper policy set
 - Add Argo Rollouts for canary releases
+
+## Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks to run
+locally, [SECURITY.md](SECURITY.md) explains how to report a vulnerability privately, and
+[CHANGELOG.md](CHANGELOG.md) records what changed in each release.
 
 ## License
 
