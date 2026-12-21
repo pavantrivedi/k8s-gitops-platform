@@ -1,5 +1,3 @@
-# k8s-gitops-platform
-
 <img src="docs/assets/header.svg" alt="k8s-gitops-platform" width="100%">
 
 [![ci](https://github.com/pavantrivedi/k8s-gitops-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/pavantrivedi/k8s-gitops-platform/actions/workflows/ci.yml)
