@@ -99,10 +99,8 @@ in `argocd/` if you fork this.
 - Add a Kyverno or Gatekeeper policy set
 - Add Argo Rollouts for canary releases
 
-## Contributing
+## Changelog
 
-Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) lists the checks to run
-locally, [SECURITY.md](SECURITY.md) explains how to report a vulnerability privately, and
 [CHANGELOG.md](CHANGELOG.md) records what changed in each release.
 
 ## License

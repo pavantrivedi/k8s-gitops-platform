@@ -8,7 +8,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
-- Header image and project files: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and pull request templates, CODEOWNERS, Dependabot.
+- Header image in light and dark variants, and Dependabot for GitHub Actions.
 - A `bootstrap` AppProject for the `root` app-of-apps: it may create only `Application` objects in `argocd`.
 - NetworkPolicy traffic tests in the kind deploy job. kindnet, kind's default CNI, has enforced NetworkPolicy
   since kind v0.24.0, so the README's claim that the policies could not be traffic-tested was wrong. A client
@@ -23,6 +23,11 @@ All notable changes to this project are recorded here. The format follows
 - The `platform` AppProject lists `webapp-dev` and `webapp-prod` as its only destinations, replacing the
   `webapp-*` wildcard and the `argocd` namespace, which only `root` needs.
 - Every GitHub Action is pinned to a full commit SHA, with the version in a comment for Dependabot.
+
+### Removed
+
+- The contributing guide, security policy, code of conduct, issue and pull request templates and CODEOWNERS
+  added earlier in this cycle.
 
 ## [1.0.0] - 2026-12-16
 
