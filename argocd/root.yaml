@@ -1,4 +1,9 @@
 # App-of-apps: apply this one manifest, Argo CD discovers everything in argocd/apps.
+#
+# No automated sync. This app owns the prod Application objects: auto-sync would apply
+# any merged change to them at once, even one that switches their auto-sync on, and
+# auto-prune would delete a removed prod Application, whose finalizer then deletes its
+# workloads. A person reviews the diff in Argo CD and syncs.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -7,7 +12,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: platform
+  project: bootstrap
   source:
     repoURL: https://github.com/pavantrivedi/k8s-gitops-platform.git
     targetRevision: main
@@ -15,7 +20,3 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true

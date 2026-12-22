@@ -1,4 +1,5 @@
-# Prod: promoted by pull request (bump the tag), then synced manually in Argo CD.
+# Prod: Argo CD reads this from a release tag (see argocd/apps/webapp-prod.yaml) and a
+# person syncs it after reviewing the diff. Changes here reach prod with the next release.
 replicaCount: 3
 
 image:

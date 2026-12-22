@@ -9,7 +9,8 @@ spec:
   project: platform
   source:
     repoURL: https://github.com/pavantrivedi/k8s-gitops-platform.git
-    targetRevision: main
+    # Prod follows a release tag, not a branch. Promote by moving this in a reviewed pull request.
+    targetRevision: v1.0.0
     path: charts/webapp
     helm:
       valueFiles:

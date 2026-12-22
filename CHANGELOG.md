@@ -6,7 +6,18 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
 - Header image and project files: CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and pull request templates, CODEOWNERS, Dependabot.
+- A `bootstrap` AppProject for the `root` app-of-apps: it may create only `Application` objects in `argocd`.
+
+### Changed
+
+- Prod no longer syncs on its own. `platform-prod` had automated prune and self-heal; it is now manual like
+  `webapp-prod`. `root`, which owns the prod `Application` objects, is manual too.
+- `webapp-prod` and `platform-prod` follow the `v1.0.0` release tag instead of `main`.
+- The `platform` AppProject lists `webapp-dev` and `webapp-prod` as its only destinations, replacing the
+  `webapp-*` wildcard and the `argocd` namespace, which only `root` needs.
 
 ## [1.0.0] - 2026-12-16
 

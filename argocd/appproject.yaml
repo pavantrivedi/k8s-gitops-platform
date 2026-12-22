@@ -1,3 +1,5 @@
+# Workloads: this repository only, the two app namespaces only, and Namespace as the
+# one cluster-scoped kind (each platform overlay creates its namespace).
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -9,12 +11,30 @@ spec:
     - https://github.com/pavantrivedi/k8s-gitops-platform.git
   destinations:
     - server: https://kubernetes.default.svc
-      namespace: argocd
+      namespace: webapp-dev
     - server: https://kubernetes.default.svc
-      namespace: webapp-*
-  # Only Namespaces may be created cluster-wide; everything else stays namespaced.
+      namespace: webapp-prod
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
   orphanedResources:
     warn: true
+---
+# The root app-of-apps. It may only create Application objects in the argocd namespace,
+# so no workload manifest can write an AppProject, Secret or ConfigMap into Argo CD's own
+# namespace. No cluster-scoped kinds are whitelisted, so none are allowed.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bootstrap
+  namespace: argocd
+spec:
+  description: The root app-of-apps; manages Application objects only
+  sourceRepos:
+    - https://github.com/pavantrivedi/k8s-gitops-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application

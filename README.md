@@ -21,7 +21,9 @@ flowchart LR
     dev([Engineer]) -->|pull request| gh[GitHub]
     gh --> ci{{CI: lint, helm template,<br/>kubeconform, kind deploy}}
     ci -->|merge to main| repo[(main branch)]
-    repo -->|watches| argo[Argo CD]
+    repo -->|release| tag[(release tag)]
+    repo -->|dev tracks main| argo[Argo CD]
+    tag -->|prod tracks a tag| argo
     argo -->|auto-sync| devns[webapp-dev]
     argo -->|manual sync after review| prodns[webapp-prod]
     subgraph cluster[Kubernetes cluster]
@@ -35,7 +37,7 @@ flowchart LR
 | `charts/webapp` | Helm chart for a stateless HTTP service. Defaults are the secure choice. |
 | `environments/{dev,prod}` | The only per-environment differences: replicas, resources, autoscaling, ingress. |
 | `platform/` | Kustomize baseline applied to every app namespace, with `dev` and `prod` overlays. |
-| `argocd/` | `AppProject`, the `root` app-of-apps, and one `Application` per component and environment. |
+| `argocd/` | Two `AppProject`s, the `root` app-of-apps, and one `Application` per component and environment. |
 
 ## Design decisions
 
@@ -46,10 +48,16 @@ flowchart LR
   adds a single ingress rule for its own port, from its own namespace and a short allow-list.
 - **Availability.** Rolling updates with `maxUnavailable: 0`, a PodDisruptionBudget, topology spread across
   nodes and zones, and an HPA in prod.
-- **Controlled promotion.** `dev` auto-syncs from `main`. `prod` has no automated sync: a change reaches it
-  through a reviewed pull request that bumps the image tag, then a person syncs it in Argo CD.
-- **Blast-radius limits.** The `AppProject` allows one repo, `webapp-*` namespaces, and `Namespace` as the only
-  cluster-scoped kind. Quotas and a limit range stop a runaway workload from starving the cluster.
+- **Controlled promotion.** `dev` auto-syncs from `main`. `prod` follows a release tag and has no automated
+  sync: a change reaches it as a release tag plus a reviewed pull request that moves `targetRevision` in
+  `argocd/apps/*-prod.yaml`, then a person reviews the diff in Argo CD and syncs. The `root` app-of-apps owns
+  the prod `Application` objects, so it is synced by hand too; auto-pruning it could delete a prod
+  `Application` and, through its finalizer, the workloads.
+- **Blast-radius limits.** Both `AppProject`s accept only this repository. `platform`, which every workload
+  `Application` uses, deploys only to `webapp-dev` and `webapp-prod`, with `Namespace` as its one
+  cluster-scoped kind. `bootstrap`, used only by `root`, may create nothing but `Application` objects in
+  `argocd`, so no workload manifest can write into Argo CD's own namespace. Quotas and a limit range stop a
+  runaway workload from starving the cluster.
 
 ## Try it locally
 
@@ -66,8 +74,9 @@ make kind-down
 `make validate` renders both environments and checks them against the Kubernetes schemas
 (needs `kubeconform` and `yamllint` too).
 
-To use it with Argo CD, install Argo CD, then `kubectl apply -f argocd/appproject.yaml -f argocd/root.yaml`.
-Change `repoURL` in `argocd/` if you fork this.
+To use it with Argo CD, install Argo CD, then `kubectl apply -f argocd/appproject.yaml -f argocd/root.yaml`
+and sync `root`. It has no automated sync, so sync it again whenever `argocd/apps` changes. Change `repoURL`
+in `argocd/` if you fork this.
 
 ## What is and is not verified
 
