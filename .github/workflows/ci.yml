@@ -16,15 +16,17 @@ env:
   KUBERNETES_VERSION: "1.30.0"
   KUBECONFORM_VERSION: v0.8.0
   HELM_VERSION: v3.16.2
+  # kindnet, kind's default CNI, enforces NetworkPolicy from kind v0.24.0; the smoke test relies on it.
+  KIND_VERSION: v0.33.0
 
 jobs:
   validate:
     name: Lint and schema-validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
@@ -72,15 +74,18 @@ jobs:
     name: Deploy to an ephemeral kind cluster
     needs: validate
     runs-on: ubuntu-latest
+    env:
+      APP_URL: http://webapp.webapp-dev.svc.cluster.local/healthz
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - uses: helm/kind-action@v1
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
+          version: ${{ env.KIND_VERSION }}
           cluster_name: ci
 
       # The overlay creates webapp-dev with the "restricted" Pod Security Standard
@@ -106,8 +111,44 @@ jobs:
           echo "service did not become healthy" >&2
           exit 1
 
+      # The chart admits traffic on its port from the namespaces in
+      # networkPolicy.allowedNamespaces ("monitoring" is one) and the namespace
+      # default-deny drops the rest. Prove both directions with real traffic.
+      - name: Start a client in an allowed and in a non-allowed namespace
+        run: |
+          for ns in monitoring netpol-denied; do
+            kubectl create namespace "${ns}"
+            kubectl label namespace "${ns}" pod-security.kubernetes.io/enforce=restricted
+            kubectl -n "${ns}" apply -f tests/netpol-client.yaml
+          done
+          for ns in monitoring netpol-denied; do
+            kubectl -n "${ns}" wait pod/netpol-client --for=condition=Ready --timeout=2m
+          done
+
+      - name: NetworkPolicy admits the allowed namespace
+        run: |
+          for _ in $(seq 1 10); do
+            kubectl -n monitoring exec netpol-client -- curl -fsS --max-time 3 "${APP_URL}" && exit 0
+            sleep 3
+          done
+          echo "::error::a client in an allowed namespace could not reach the service"
+          exit 1
+
+      - name: NetworkPolicy blocks any other namespace
+        run: |
+          rc=0
+          kubectl -n netpol-denied exec netpol-client -- curl -sS --max-time 5 -o /dev/null "${APP_URL}" || rc=$?
+          case "${rc}" in
+            0) echo "::error::a client in a non-allowed namespace reached the service"; exit 1 ;;
+            7|28) echo "ok: connection blocked (curl exit ${rc})" ;;
+            *) echo "::error::curl exit ${rc} is not a blocked connection, so the test proves nothing"; exit 1 ;;
+          esac
+
       - name: Diagnostics
         if: failure()
         run: |
           kubectl -n webapp-dev get all,events
           kubectl -n webapp-dev describe pods
+          kubectl get networkpolicies --all-namespaces
+          kubectl get pods,events -n monitoring
+          kubectl get pods,events -n netpol-denied

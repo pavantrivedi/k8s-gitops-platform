@@ -38,6 +38,7 @@ flowchart LR
 | `environments/{dev,prod}` | The only per-environment differences: replicas, resources, autoscaling, ingress. |
 | `platform/` | Kustomize baseline applied to every app namespace, with `dev` and `prod` overlays. |
 | `argocd/` | Two `AppProject`s, the `root` app-of-apps, and one `Application` per component and environment. |
+| `tests/` | The client pod CI uses to traffic-test the NetworkPolicies. |
 
 ## Design decisions
 
@@ -82,10 +83,12 @@ in `argocd/` if you fork this.
 
 - **Verified in CI on every push:** yamllint, `helm lint --strict`, schema validation of the rendered chart,
   the Kustomize overlays and the Argo CD resources, and a real install on a kind cluster with Pod Security
-  enforced.
+  enforced. kindnet, kind's default CNI, enforces NetworkPolicy (since kind v0.24.0; CI pins v0.33.0), so CI
+  also sends real traffic: a client in an allowed namespace must reach the service and a client in any other
+  namespace must be blocked. Both clients run under the `restricted` Pod Security Standard.
 - **Not exercised here:** a live Argo CD instance, a cloud cluster, or real ingress and TLS. The `cert-manager`
-  annotation and hostnames in `environments/prod` are placeholders. kind's default CNI does not enforce
-  NetworkPolicy, so those policies are schema-checked but not traffic-tested.
+  annotation and hostnames in `environments/prod` are placeholders. Only the chart's ingress rule is
+  traffic-tested; the namespace egress rules (default deny plus DNS) are schema-checked.
 - **Image tags** are pinned by tag, not digest. In a real setup I would pin a digest and let Renovate open the
   bump pull requests.
 
